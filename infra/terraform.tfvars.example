@@ -1,0 +1,4 @@
+# cp terraform.tfvars.example terraform.tfvars 후 본인 공인 IP로 수정 (curl -s https://checkip.amazonaws.com)
+admin_cidrs = ["203.0.113.10/32"]
+# region             = "ap-northeast-2"
+# node_instance_types = ["m6i.xlarge"]

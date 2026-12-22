@@ -1,0 +1,61 @@
+{
+  "uid": "kafka-multidc",
+  "title": "Kafka Multi-DC (Active-Active)",
+  "schemaVersion": 39,
+  "refresh": "10s",
+  "time": { "from": "now-30m", "to": "now" },
+  "panels": [
+    {
+      "type": "timeseries", "title": "Brokers alive per DC",
+      "gridPos": { "h": 8, "w": 8, "x": 0, "y": 0 },
+      "datasource": { "type": "prometheus", "uid": "mimir" },
+      "targets": [{ "refId": "A", "expr": "max by (dc) (kafka_brokers)", "legendFormat": "{{dc}}" }]
+    },
+    {
+      "type": "timeseries", "title": "Under-replicated partitions",
+      "gridPos": { "h": 8, "w": 8, "x": 8, "y": 0 },
+      "datasource": { "type": "prometheus", "uid": "mimir" },
+      "targets": [{ "refId": "A", "expr": "sum by (dc) (kafka_topic_partition_under_replicated_partition)", "legendFormat": "{{dc}}" }]
+    },
+    {
+      "type": "timeseries", "title": "Min ISR per topic",
+      "gridPos": { "h": 8, "w": 8, "x": 16, "y": 0 },
+      "datasource": { "type": "prometheus", "uid": "mimir" },
+      "targets": [{ "refId": "A", "expr": "min by (dc, topic) (kafka_topic_partition_in_sync_replica{topic=~\"(dc[12]\\\\.)?orders\"})", "legendFormat": "{{dc}} {{topic}}" }]
+    },
+    {
+      "type": "timeseries", "title": "Produce rate (msg/s)",
+      "gridPos": { "h": 8, "w": 8, "x": 0, "y": 8 },
+      "datasource": { "type": "prometheus", "uid": "mimir" },
+      "targets": [{ "refId": "A", "expr": "sum by (dc, topic) (rate(kafka_topic_partition_current_offset{topic=~\"(dc[12]\\\\.)?orders\"}[1m]))", "legendFormat": "{{dc}} {{topic}}" }]
+    },
+    {
+      "type": "timeseries", "title": "Consumer lag",
+      "gridPos": { "h": 8, "w": 8, "x": 8, "y": 8 },
+      "datasource": { "type": "prometheus", "uid": "mimir" },
+      "targets": [{ "refId": "A", "expr": "sum by (dc, consumergroup, topic) (kafka_consumergroup_lag)", "legendFormat": "{{dc}} {{consumergroup}} {{topic}}" }]
+    },
+    {
+      "type": "timeseries", "title": "MM2 replication backlog (source offset - replica offset, approx.)",
+      "description": "MM2는 오프셋을 보존하지 않으므로 근사치. 양 클러스터가 처음부터 복제된 경우에만 유효.",
+      "gridPos": { "h": 8, "w": 8, "x": 16, "y": 8 },
+      "datasource": { "type": "prometheus", "uid": "mimir" },
+      "targets": [
+        { "refId": "A", "expr": "sum(kafka_topic_partition_current_offset{dc=\"dc1\",topic=\"orders\"}) - sum(kafka_topic_partition_current_offset{dc=\"dc2\",topic=\"dc1.orders\"})", "legendFormat": "dc1 -> dc2" },
+        { "refId": "B", "expr": "sum(kafka_topic_partition_current_offset{dc=\"dc2\",topic=\"orders\"}) - sum(kafka_topic_partition_current_offset{dc=\"dc1\",topic=\"dc2.orders\"})", "legendFormat": "dc2 -> dc1" }
+      ]
+    },
+    {
+      "type": "timeseries", "title": "E2E latency p99 by origin DC (from logs)",
+      "gridPos": { "h": 8, "w": 12, "x": 0, "y": 16 },
+      "datasource": { "type": "loki", "uid": "loki" },
+      "targets": [{ "refId": "A", "expr": "quantile_over_time(0.99, {service=~\"consumer-dc.\"} | json event, origin_dc, latency_ms | event=\"consumed\" | unwrap latency_ms [1m]) by (service, origin_dc)", "legendFormat": "{{service}} <- {{origin_dc}}" }]
+    },
+    {
+      "type": "logs", "title": "Errors (produce/consume)",
+      "gridPos": { "h": 8, "w": 12, "x": 12, "y": 16 },
+      "datasource": { "type": "loki", "uid": "loki" },
+      "targets": [{ "refId": "A", "expr": "{service=~\"producer-.*|consumer-.*\"} |= \"\\\"level\\\": \\\"error\\\"\"" }]
+    }
+  ]
+}

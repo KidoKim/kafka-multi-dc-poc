@@ -1,0 +1,91 @@
+// EKS용 Alloy (로컬 환경의 observability/alloy.alloy를 k8s 디스커버리로 바꾼 버전)
+// __DC__ / __MIMIR_URL__ / __LOKI_URL__ / __TEMPO_ADDR__ 는 up.sh가 치환:
+//   DC1 → 클러스터 내부 Service, DC2 → DC1의 internal NLB (VPC peering 경유)
+
+discovery.kubernetes "pods" {
+  role = "pod"
+}
+
+// ---- Metrics: Strimzi kafka-exporter + MM2 JMX (둘 다 9404 포트) ----
+discovery.relabel "metrics" {
+  targets = discovery.kubernetes.pods.targets
+  rule {
+    source_labels = ["__meta_kubernetes_namespace", "__meta_kubernetes_pod_container_port_number"]
+    regex         = "kafka;9404"
+    action        = "keep"
+  }
+  rule {
+    source_labels = ["__meta_kubernetes_pod_name"]
+    target_label  = "pod"
+  }
+  rule {
+    target_label = "dc"
+    replacement  = "__DC__"
+  }
+}
+
+prometheus.scrape "kafka" {
+  targets         = discovery.relabel.metrics.output
+  scrape_interval = "15s"
+  forward_to      = [prometheus.remote_write.mimir.receiver]
+}
+
+prometheus.remote_write "mimir" {
+  endpoint {
+    url = "__MIMIR_URL__/api/v1/push"
+  }
+}
+
+// ---- Logs: app 네임스페이스 앱 로그 → Loki (service 라벨 = app 라벨, 로컬 대시보드와 동일) ----
+discovery.relabel "logs" {
+  targets = discovery.kubernetes.pods.targets
+  rule {
+    source_labels = ["__meta_kubernetes_namespace"]
+    regex         = "app"
+    action        = "keep"
+  }
+  rule {
+    source_labels = ["__meta_kubernetes_pod_label_app"]
+    target_label  = "service"
+  }
+  rule {
+    target_label = "dc"
+    replacement  = "__DC__"
+  }
+}
+
+loki.source.kubernetes "pods" {
+  targets    = discovery.relabel.logs.output
+  forward_to = [loki.write.default.receiver]
+}
+
+loki.write "default" {
+  endpoint {
+    url = "__LOKI_URL__/loki/api/v1/push"
+  }
+}
+
+// ---- Traces: 앱의 OTLP gRPC → Tempo ----
+otelcol.receiver.otlp "default" {
+  grpc {
+    endpoint = "0.0.0.0:4317"
+  }
+  output {
+    traces = [otelcol.processor.batch.default.input]
+  }
+}
+
+otelcol.processor.batch "default" {
+  output {
+    traces = [otelcol.exporter.otlp.tempo.input]
+  }
+}
+
+otelcol.exporter.otlp "tempo" {
+  client {
+    endpoint = "__TEMPO_ADDR__"
+    tls {
+      insecure = true
+    }
+  }
+}

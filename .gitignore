@@ -1,0 +1,9 @@
+results/**/*.log
+results/**/*.txt
+infra/.terraform/
+infra/*.tfstate*
+infra/terraform.tfvars
+
+# terraform plan 출력, macOS
+*.tfplan
+.DS_Store

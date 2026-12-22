@@ -1,0 +1,22 @@
+# DC2 전용. DC1 장애 시 replicas를 1로 올려 dc1.orders를 번역된 오프셋부터 이어서 처리 (시나리오 4)
+apiVersion: apps/v1
+kind: Deployment
+metadata: { name: consumer-failover }
+spec:
+  replicas: 0
+  selector: { matchLabels: { app: consumer-failover } }
+  template:
+    metadata: { labels: { app: consumer-failover } }
+    spec:
+      containers:
+        - name: app
+          image: __IMAGE__
+          env:
+            - { name: ROLE, value: consumer }
+            - { name: DC, value: dc2 }
+            - { name: SERVICE_NAME, value: order-consumer-failover }
+            - { name: GROUP, value: order-processor-dc1 }
+            - { name: TOPIC_PATTERN, value: '^dc1\.orders$' }
+            - { name: BOOTSTRAP, value: "dc2-kafka-bootstrap.kafka.svc:9092" }
+            - { name: OTLP_ENDPOINT, value: "http://alloy.obs.svc:4317" }
+          resources: { requests: { cpu: 50m, memory: 128Mi }, limits: { memory: 256Mi } }

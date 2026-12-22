@@ -1,0 +1,40 @@
+# 로컬 환경과 같은 앱 이미지. __DC__ / __IMAGE__ 는 up.sh가 치환.
+# app 라벨 = Loki service 라벨 (대시보드 쿼리 {service=~"consumer-dc."} 재사용)
+apiVersion: apps/v1
+kind: Deployment
+metadata: { name: producer-__DC__ }
+spec:
+  replicas: 1
+  selector: { matchLabels: { app: producer-__DC__ } }
+  template:
+    metadata: { labels: { app: producer-__DC__ } }
+    spec:
+      containers:
+        - name: app
+          image: __IMAGE__
+          env:
+            - { name: ROLE, value: producer }
+            - { name: DC, value: __DC__ }
+            - { name: BOOTSTRAP, value: "__DC__-kafka-bootstrap.kafka.svc:9092" }
+            - { name: RATE, value: "20" }
+            - { name: OTLP_ENDPOINT, value: "http://alloy.obs.svc:4317" }
+          resources: { requests: { cpu: 50m, memory: 128Mi }, limits: { memory: 256Mi } }
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: { name: consumer-__DC__ }
+spec:
+  replicas: 1
+  selector: { matchLabels: { app: consumer-__DC__ } }
+  template:
+    metadata: { labels: { app: consumer-__DC__ } }
+    spec:
+      containers:
+        - name: app
+          image: __IMAGE__
+          env:
+            - { name: ROLE, value: consumer }
+            - { name: DC, value: __DC__ }
+            - { name: BOOTSTRAP, value: "__DC__-kafka-bootstrap.kafka.svc:9092" }
+            - { name: OTLP_ENDPOINT, value: "http://alloy.obs.svc:4317" }
+          resources: { requests: { cpu: 50m, memory: 128Mi }, limits: { memory: 256Mi } }

@@ -1,0 +1,43 @@
+# 두 DC 모두 배포. 설정(alloy-config ConfigMap)은 up.sh가 config.alloy 템플릿에서 DC별로 생성.
+apiVersion: v1
+kind: ServiceAccount
+metadata: { name: alloy }
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata: { name: alloy }
+rules:
+  - apiGroups: [""]
+    resources: [pods, pods/log, nodes, services, endpoints]
+    verbs: [get, list, watch]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata: { name: alloy }
+roleRef: { apiGroup: rbac.authorization.k8s.io, kind: ClusterRole, name: alloy }
+subjects: [{ kind: ServiceAccount, name: alloy, namespace: obs }]
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: { name: alloy }
+spec:
+  selector: { matchLabels: { app: alloy } }
+  template:
+    metadata: { labels: { app: alloy } }
+    spec:
+      serviceAccountName: alloy
+      containers:
+        - name: alloy
+          image: grafana/alloy:v1.5.1
+          args: ["run", "--server.http.listen-addr=0.0.0.0:12345", "--storage.path=/tmp/alloy", "/etc/alloy/config.alloy"]
+          ports: [{ containerPort: 12345 }, { containerPort: 4317 }]
+          volumeMounts: [{ name: config, mountPath: /etc/alloy }]
+          resources: { requests: { cpu: 100m, memory: 256Mi }, limits: { memory: 512Mi } }
+      volumes: [{ name: config, configMap: { name: alloy-config } }]
+---
+apiVersion: v1
+kind: Service
+metadata: { name: alloy }
+spec:
+  selector: { app: alloy }
+  ports: [{ name: otlp-grpc, port: 4317 }]

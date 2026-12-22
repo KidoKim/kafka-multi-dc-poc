@@ -1,0 +1,50 @@
+# 각 DC에서 "상대 DC → 자기 DC" 방향만 복제한다 (원격 읽기 + 로컬 쓰기).
+# __LOCAL__ / __REMOTE__ / __REMOTE_BOOTSTRAP__ 은 up.sh가 치환.
+apiVersion: kafka.strimzi.io/v1beta2
+kind: KafkaMirrorMaker2
+metadata:
+  name: from-__REMOTE__
+spec:
+  version: 3.9.0
+  replicas: 1
+  connectCluster: __LOCAL__
+  clusters:
+    - alias: __REMOTE__
+      bootstrapServers: __REMOTE_BOOTSTRAP__
+    - alias: __LOCAL__
+      bootstrapServers: __LOCAL__-kafka-bootstrap:9092
+      config:
+        config.storage.replication.factor: 3
+        offset.storage.replication.factor: 3
+        status.storage.replication.factor: 3
+  mirrors:
+    - sourceCluster: __REMOTE__
+      targetCluster: __LOCAL__
+      topicsPattern: "orders"
+      groupsPattern: ".*"
+      sourceConnector:
+        tasksMax: 2
+        # 로컬 환경(dedicated MM2)에서는 대상 DC 장애 중 태스크가 FAILED 후 자동 복구되지 않았다.
+        # EKS에서는 delivery.timeout을 기본값으로 두어도 대상 DC 복구 후 MM2 Pod 재시작으로 자동 복구됨 (results/eks 시나리오 5).
+        autoRestart: { enabled: true }
+        config:
+          replication.factor: 3
+          offset-syncs.topic.replication.factor: 3
+          refresh.topics.interval.seconds: 10
+          sync.topic.acls.enabled: "false"
+      checkpointConnector:
+        autoRestart: { enabled: true }
+        config:
+          checkpoints.topic.replication.factor: 3
+          emit.checkpoints.interval.seconds: 10
+          sync.group.offsets.enabled: "true"
+          sync.group.offsets.interval.seconds: 10
+          refresh.groups.interval.seconds: 10
+      heartbeatConnector:
+        config:
+          heartbeats.topic.replication.factor: 3
+  resources: { requests: { cpu: 250m, memory: 1Gi }, limits: { memory: 1Gi } }
+  metricsConfig:
+    type: jmxPrometheusExporter
+    valueFrom:
+      configMapKeyRef: { name: mm2-metrics, key: metrics-config.yml }

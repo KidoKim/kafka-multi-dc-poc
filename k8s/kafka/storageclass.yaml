@@ -1,0 +1,10 @@
+apiVersion: storage.k8s.io/v1
+kind: StorageClass
+metadata:
+  name: gp3
+provisioner: ebs.csi.aws.com
+volumeBindingMode: WaitForFirstConsumer   # 파드가 배치된 AZ에 볼륨 생성
+reclaimPolicy: Delete
+allowVolumeExpansion: true
+parameters:
+  type: gp3

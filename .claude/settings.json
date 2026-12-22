@@ -1,0 +1,45 @@
+{
+  "permissions": {
+    "ask": [
+      "Bash(terraform apply *)",
+      "Bash(terraform destroy *)",
+      "Bash(terraform -chdir=infra apply *)",
+      "Bash(terraform -chdir=infra destroy *)",
+      "Bash(./scripts/eks/up.sh *)",
+      "Bash(./scripts/eks/down.sh *)",
+      "Bash(AUTO_APPROVE=1 ./scripts/eks/up.sh *)",
+      "Bash(AUTO_APPROVE=1 ./scripts/eks/down.sh *)",
+      "Bash(git push *)",
+      "Bash(gh repo create *)"
+    ],
+    "deny": [
+      "Read(./infra/terraform.tfvars)",
+      "Read(./infra/*.tfstate*)"
+    ]
+  },
+  "hooks": {
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "\"$CLAUDE_PROJECT_DIR\"/.claude/hooks/aws-resources-check.sh",
+            "timeout": 10
+          }
+        ]
+      }
+    ],
+    "PostToolUse": [
+      {
+        "matcher": "Write|Edit",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "\"$CLAUDE_PROJECT_DIR\"/.claude/hooks/lint-on-edit.sh",
+            "timeout": 30
+          }
+        ]
+      }
+    ]
+  }
+}
